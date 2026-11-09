@@ -57,6 +57,8 @@ let planets = [];
 let clock = new THREE.Clock();
 let attachedObject = null;
 let blendingFactor = 0.1;
+let returning = false;
+let lookTarget = new THREE.Vector3(0, 0, 0);
 // Create additional variables as needed here
 
 // Starter code sphere, feel free to delete it afterwards
@@ -84,21 +86,40 @@ scene.add(planet1);
 
 // TODO: Create Planet 2: Swampy Green-Blue with Dynamic Shading
 let planGeo2 = new THREE.SphereGeometry(1, 8, 12);
-let planMat2 = new THREE.MeshPhongMaterial({ color: 0x80FFFF, ambient: 0.0, diffusivity: 0.5, 
-    specularity: 1.0, smoothness: 40.0 });
-let planet2 = new THREE.Mesh(planGeo2, planMat2);
+const matProps2 = { color: 0x80FFFF, ambient: 0.0, diffusivity: 0.5, 
+    specularity: 1.0, smoothness: 40.0 };
+let planPhongMat2 = createPhongMaterial(matProps2);
+let planGouraudMat2 = createGouraudMaterial(matProps2);
+let planet2 = new THREE.Mesh(planGeo2, planGouraudMat2);
 scene.add(planet2);
 
 // TODO: Create Planet 3: Muddy Brown-Orange Planet with Ring
-let planet3 = null;
+let planGeo3 = new THREE.SphereGeometry(1, 16, 16);
+const matProps3 = { color: 0xB08040, ambient: 0.0, diffusivity: 1.0,
+    specularity: 1.0, smoothness: 100.0 };
+let planMat3 = createPhongMaterial(matProps3);
+let planet3 = new THREE.Mesh(planGeo3, planMat3);
+scene.add(planet3);
 // Planet 3 Ring
-let ring = null;
+let ringGeo = new THREE.RingGeometry(1.5, 2.5, 64);
+const ringProps = { color: 0xB08040 };
+let ringMat = createRingMaterial(ringProps);
+let ring = new THREE.Mesh(ringGeo, ringMat);
+planet3.add(ring);
 
 // TODO: Create Planet 4: Soft Light Blue Planet
-let planet4 = null;
+let planGeo4 = new THREE.SphereGeometry(1, 20, 16);
+const matProps4 = { color: 0x0000D1, ambient: 0.0, diffusivity: 1.0,
+    specularity: 1.0, smoothness: 100.0 };
+let planMat4 = createPhongMaterial(matProps4);
+let planet4 = new THREE.Mesh(planGeo4, planMat4);
+scene.add(planet4);
 
 // TODO: Create Planet 4's Moon
-let moon = null;
+let moonGeo = new THREE.SphereGeometry(1, 4, 2);
+let moonMat = new THREE.MeshPhongMaterial({ color: 0xC83CB9, flatShading: true });
+let moon = new THREE.Mesh(moonGeo, moonMat);
+scene.add(moon);
 
 // TODO: Store planets and moon in an array for easy access, 
 // e.g. { mesh: planet1, distance: 5, speed: 1 },
@@ -106,6 +127,9 @@ planets = [
     // TODO: Fill in the planet's data here
     { mesh: planet1, distance: 5, speed: 1 },
     { mesh: planet2, distance: 8, speed: 5/8 },
+    { mesh: planet3, distance: 11, speed: 5/11 },
+    { mesh: planet4, distance: 14, speed: 5/14 },
+    { mesh: moon, distance: 2.5, speed: 1 },
 ];
 
 // Handle window resize
@@ -128,10 +152,69 @@ function createGouraudMaterial(materialProperties) {
         1.0
     ); 
     // TODO: Implement the Vertex Shader in GLSL
-    let vertexShader = ``;
+    let vertexShader = `
+        precision mediump float;
+        const int N_LIGHTS = ${numLights};
+        uniform float ambient, diffusivity, specularity, smoothness;
+        uniform vec4 light_positions_or_vectors[N_LIGHTS];
+        uniform vec4 light_colors[N_LIGHTS];
+        uniform float light_attenuation_factors[N_LIGHTS];
+        uniform vec4 shape_color;
+        uniform vec3 squared_scale;
+        uniform vec3 camera_center;
+        varying vec4 color;
+
+        // ***** PHONG SHADING HAPPENS HERE: *****
+        vec3 phong_model_lights(vec3 N, vec3 vertex_worldspace) {
+            vec3 E = normalize(camera_center - vertex_worldspace); // View direction
+            vec3 result = vec3(0.0); // Initialize the output color
+            for(int i = 0; i < N_LIGHTS; i++) {
+                // Calculate the vector from the surface to the light source
+                vec3 surface_to_light_vector = light_positions_or_vectors[i].xyz - 
+                    light_positions_or_vectors[i].w * vertex_worldspace;
+                float distance_to_light = length(surface_to_light_vector); // Light distance
+                vec3 L = normalize(surface_to_light_vector); // Light direction
+                
+                // Phong uses the reflection vector R
+                vec3 R = reflect(-L, N); // Reflect L around the normal N
+                
+                float diffuse = max(dot(N, L), 0.0); // Diffuse term
+                float specular = pow(max(dot(R, E), 0.0), smoothness); // Specular term
+                
+                // Light attenuation
+                float attenuation = 1.0 / (1.0 + light_attenuation_factors[i] * distance_to_light * distance_to_light);
+                
+                // Calculate the contribution of this light source
+                vec3 light_contribution = shape_color.xyz * light_colors[i].xyz * diffusivity * diffuse
+                                        + light_colors[i].xyz * specularity * specular;
+                result += attenuation * light_contribution;
+            }
+            return result;
+        }
+
+        uniform mat4 model_transform;
+        uniform mat4 projection_camera_model_transform;
+
+        void main() {
+            gl_Position = projection_camera_model_transform * vec4(position, 1.0);
+            vec3 N = normalize(mat3(model_transform) * normal / squared_scale);
+            vec3 vertex_worldspace = (model_transform * vec4(position, 1.0)).xyz;
+            
+            // Compute an initial (ambient) color:
+            color = vec4(shape_color.xyz * ambient, shape_color.w);
+            // Compute the final color with contributions from lights:
+            color.xyz += phong_model_lights(normalize(N), vertex_worldspace);
+        }`;
 
     // TODO: Implement the Fragment Shader in GLSL
-    let fragmentShader = ``;
+    let fragmentShader = `
+        precision mediump float;
+        varying vec4 color;
+
+        void main() {
+            gl_FragColor = color;
+        }
+    `;
     
     // Uniforms
     const uniforms = {
@@ -294,6 +377,15 @@ function createPhongMaterial(materialProperties) {
 
 // TODO: Finish the custom shader for planet 3's ring with sinusoidal brightness variation
 function createRingMaterial(materialProperties) {
+    // convert shape_color1 to a Vector4
+    let shape_color_representation = new THREE.Color(materialProperties.color);
+    let color = new THREE.Vector4(
+        shape_color_representation.r,
+        shape_color_representation.g,
+        shape_color_representation.b,
+        1.0
+    );
+
     let vertexShader = `
         varying vec3 vPosition;
         void main() {
@@ -304,18 +396,37 @@ function createRingMaterial(materialProperties) {
 
     // TODO: Finish the fragment shader to create the brightness variation with sinine finction
     let fragmentShader = `
-        uniform vec3 color;
+        uniform vec4 color;
         varying vec3 vPosition;
 
         void main() {
+            // dist between center in obj space and frag pos in obj space
+            float dist = length(vPosition);
 
+            // y = AMP * sin(FREQ * x) + AMP
+            // where AMP = amplitude, (2 * pi)/FREQ = period, y = rgb color, x = dist
+            // where 0 <= color <= 1 and 0 is black, 1 is rgb
+            
+            // period: width of one band (colored and black)
+            // num: number of bands across ring
+            // num = (R - r) / period
+            // period = (R - r) / num = (2.5 - 1.5)/5 = 1/5
+            // (2 * pi)/FREQ = period
+            // (2 * pi)/FREQ = 1/5
+            // FREQ = 10 * pi
+
+            vec3 AMP = color.xyz / 2.0;
+            float FREQ = 10.0 * 3.1415;
+            gl_FragColor = vec4(AMP.xyz + AMP.xyz * sin(FREQ * dist), color.w);
         }
     `;
 
     // TODO: Fill in the values to be passed in to create the custom shader
     return new THREE.ShaderMaterial({
-        uniforms: {color: null},
-
+        uniforms: { color: { value: color } },
+        vertexShader: vertexShader,
+        fragmentShader: fragmentShader,
+        side: THREE.DoubleSide
     });
 }
 
@@ -414,9 +525,26 @@ function onWindowResize() {
 function onKeyDown(event) {
     switch (event.keyCode) {
         case 48: // '0' key - Detach camera
+            if (attachedObject !== null) {
+                returning = true;
+            }
+            attachedObject = null;
             break;
-        
-        //...
+        case 49:
+            attachedObject = 0;
+            break;
+        case 50:
+            attachedObject = 1;
+            break;
+        case 51:
+            attachedObject = 2;
+            break;
+        case 52:
+            attachedObject = 3;
+            break;
+        case 53:
+            attachedObject = 4;
+            break;
     }
 }
 
@@ -452,18 +580,30 @@ function animate() {
         let speed = obj.speed
         
         let model_transform = new THREE.Matrix4(); 
+        let wobble_transform = new THREE.Matrix4();
         
         // TODO: Implement the model transformations for the planets
         // Hint: Some of the planets have the same set of transformation matrices, but for some you have to apply some additional transformation to make it work (e.g. planet4's moon, planet3's wobbling effect(optional)).
         // angVel = linVel / radius = speed
         // angPos = angVel * time
 
+        if (index == 2) {
+            const Rx = rotationMatrixX(Math.sin(time));
+            const Rz = rotationMatrixZ(Math.sin(time));
+            wobble_transform.premultiply(Rx);
+            wobble_transform.premultiply(Rz);
+        }
+
         const T = translationMatrix(distance, 0, 0);
         const R = rotationMatrixY(speed * time);
         model_transform.premultiply(T);
         model_transform.premultiply(R);
 
-        planet.matrix.copy(model_transform);
+        if (index == 4) {
+            model_transform.premultiply(planets[3].mesh.matrix);
+        }
+
+        planet.matrix.copy(model_transform).multiply(wobble_transform);
         planet.matrixAutoUpdate = false;
         
         // Camera attachment logic here, when certain planet is being attached, we want the camera to be following the planet by having the same transformation as the planet itself. No need to make changes.
@@ -485,27 +625,42 @@ function animate() {
             // Make the camera look at the planet
             let planetPosition = new THREE.Vector3();
             planetPosition.setFromMatrixPosition(planet.matrix);
-            camera.lookAt(planetPosition);
+            // camera.lookAt(planetPosition);
+            lookTarget.lerp(planetPosition, blendingFactor);
+            camera.lookAt(lookTarget);
 
             // Disable controls
             controls.enabled = false;
-        } 
-
-        // TODO: If camera is detached, slowly lerp the camera back to the original position and look at the origin
-        else if (attachedObject === null) {
-
-
-            // Enable controls
-            controls.enabled = true;
         }
     });
+
+    // TODO: If camera is detached, slowly lerp the camera back to the original position and look at the origin
+    if (returning && attachedObject === null) {
+        const home = new THREE.Vector3(0, 10, 20);
+        camera.position.lerp(home, blendingFactor);
+        
+        lookTarget.lerp(new THREE.Vector3(0, 0, 0), blendingFactor);
+        camera.lookAt(lookTarget);           
+        
+        if (camera.position.distanceTo(home) < 0.1) {
+            returning = false;
+            // Enable controls
+            controls.enabled = true;
+        }            
+    }
     
     // TODO: Apply Gouraud/Phong shading alternatively to Planet 2
-    
+    if (Math.floor(time) % 2 == 0) {
+        planets[1].mesh.material = planGouraudMat2;
+    } else {
+        planets[1].mesh.material = planPhongMat2;
+    }
 
     // TODO: Update customized planet material uniforms
     // e.g. updatePlanetMaterialUniforms(planets[1].mesh);
-    
+    updatePlanetMaterialUniforms(planets[1].mesh);
+    updatePlanetMaterialUniforms(planets[2].mesh);
+    updatePlanetMaterialUniforms(planets[3].mesh);
 
     // Update controls only when the camera is not attached
     if (controls.enabled) {
