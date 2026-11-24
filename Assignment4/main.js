@@ -48,7 +48,6 @@ class Texture_Rotate {
 
             // TODO: 1.b Load the texture color from the texture map
             // Hint: Use texture2D function to get the color of the texture at the current UV coordinates
-            // vec4 tex_color = vec4(1.0, 0.0, 0.0, 1.0);
             vec4 tex_color = texture2D(uTexture, uv);
             
             // TODO: 2.d add the outline of a black square in the center of each texture that moves with the texture
@@ -97,13 +96,13 @@ class Texture_Scroll_X {
 
             // TODO: 1.b Load the texture color from the texture map
             // Hint: Use texture2D function to get the color of the texture at the current UV coordinates
-            // vec4 tex_color = vec4(0.0, 1.0, 0.0, 1.0);
             vec4 tex_color = texture2D(uTexture, uv);
 
             // TODO: 2.d add the outline of a black square in the center of each texture that moves with the texture
             // Hint: Tell whether the current pixel is within the black square or not using the UV coordinates
             //       If the pixel is within the black square, set the tex_color to vec4(0.0, 0.0, 0.0, 1.0)
             
+            uv = fract(uv);
             if (uv.x >= 0.15 && uv.x <= 0.85 && uv.y >= 0.15 && uv.y <= 0.85) {
                 if (uv.x <= 0.25 || uv.x >= 0.75 || uv.y <= 0.25 || uv.y >= 0.75) {
                     tex_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -178,11 +177,16 @@ cube2_mesh.position.set(-2, 0, 0)
 scene.add(cube2_mesh);
 
 const clock = new THREE.Clock();
+let delta_animation_time;
+let rotate = false;
+const speed1 = 10 * (2 * Math.PI) / 60;
+const speed2 = 30 * (2 * Math.PI) / 60;
 
 function animate() {
     controls.update();
 
-    animation_time = clock.getElapsedTime();
+    delta_animation_time = clock.getDelta();
+    animation_time += delta_animation_time;
 
     // TODO: 2.b&2.c Update uniform values
     // e.g. cube1_uniforms.animation_time.value = ...
@@ -192,7 +196,10 @@ function animate() {
     // TODO: 2.e Rotate the cubes if the key 'c' is pressed to start the animation
     // Cube #1 should rotate around its own X-axis at a rate of 10 rpm.
     // Cube #2 should rotate around its own Y-axis at a rate of 30 rpm
-
+    if (rotate) {
+        cube1_mesh.rotation.x -= speed1 * delta_animation_time;
+        cube2_mesh.rotation.y += speed2 * delta_animation_time;
+    }
 
     renderer.render(scene, camera);
 }
@@ -204,6 +211,8 @@ renderer.setAnimationLoop(animate);
 window.addEventListener('keydown', onKeyPress);
 function onKeyPress(event) {
     switch (event.key) {
-        // ...
+        case 'c':
+            rotate = !rotate;
+            break;
     }
 }
