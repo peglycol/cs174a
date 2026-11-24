@@ -40,7 +40,8 @@ class Texture_Rotate {
             vec2 uv = vUv - vec2(0.5);
 
             vec2 tempUv = uv;
-            float speed = -2.0 * 3.1415 / 15.0;
+            const float PI = 3.14159265;
+            float speed = -4.0 * PI / 15.0;
             uv.x = tempUv.x * cos(animation_time * speed) - tempUv.y * sin(animation_time * speed);
             uv.y = tempUv.x * sin(animation_time * speed) + tempUv.y * cos(animation_time * speed);
 
@@ -101,7 +102,6 @@ class Texture_Scroll_X {
             // TODO: 2.d add the outline of a black square in the center of each texture that moves with the texture
             // Hint: Tell whether the current pixel is within the black square or not using the UV coordinates
             //       If the pixel is within the black square, set the tex_color to vec4(0.0, 0.0, 0.0, 1.0)
-            
             uv = fract(uv);
             if (uv.x >= 0.15 && uv.x <= 0.85 && uv.y >= 0.15 && uv.y <= 0.85) {
                 if (uv.x <= 0.25 || uv.x >= 0.75 || uv.y <= 0.25 || uv.y >= 0.75) {
